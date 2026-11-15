@@ -105,7 +105,17 @@ static void persist_mark_global(void) {
     g_persist_dirty_global = true;
 }
 
-/* RAM -> 记录布局。字段顺序即落盘布局，逐字段显式搬，禁止 memcpy 键结构体。 */
+/* RAM -> 记录布局。字段顺序即落盘布局，逐字段显式搬，禁止 memcpy 键结构体。
+ *
+ * ⚠️ reserved 必须显式清 0，不能留给栈上的垃圾值：
+ *   persist_checksum_ram() 按 sizeof(analog_record_t) **逐字节**异或整条记录(含
+ *   reserved)，而 persist_checksum_eeprom() 读的是盘上那几字节。若这里不写 0，
+ *   校验和就是"栈垃圾"的函数 —— 每次算都不一样，于是：
+ *     persist_write_header() 存下一个与盘上数据不匹配的 checksum
+ *     -> 下次开机 persist_load() 判定校验失败 -> 整区作废 -> fill_defaults()
+ *     -> 用户看到的正是"校准完拔电重启又变回默认值"。
+ *   实测症状：自动触底校准把 bottom 推到 900+，断电重插后回到
+ *   ANALOG_BOTTOMREADING_MIN(450/900)。 */
 static void record_of(uint16_t ki, analog_record_t *out) {
     const analog_key_t *k    = &g_analog_key[ki];
     out->actuation_threshold = k->actuation_threshold;
@@ -114,6 +124,7 @@ static void record_of(uint16_t ki, analog_record_t *out) {
     out->release_offset      = k->release_offset;
     out->bottom_reading      = k->bottom_reading;
     out->flags               = k->flags;
+    out->reserved            = 0; /* 补齐位恒 0：进校验和也进 EEPROM，必须确定 */
 }
 
 /* 数据段 = 全部记录 + 全局段，起点在头之后。必须与 persist_checksum_ram 逐个
