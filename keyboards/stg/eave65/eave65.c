@@ -77,6 +77,24 @@ void calibrate_matrix(void); /* eave65_matrix.c：开机采样初始校准读数
 #    ifndef STG_TX_POWER
 #        define STG_TX_POWER 0x3D /* 最强 */
 #    endif
+    /* 休眠时间（0x11 下发给桥）：
+     *   sleep_1_s 一级休眠/轻度省电(秒)
+     *   sleep_2_s 二级休眠/关机(秒)
+     *
+     * ⚠ 现状：本桥(CH582)收到这两个字段只 PRINT 记录，不产生任何行为 ——
+     *   见 wch-ble-bridge/APP/hidkbd.c 的 HIDBridge_ApplyConfig：
+     *   "其余字段 (连接参数/功率/休眠/USB 名) 本桥无对应 GATT/协议栈入口，仅记录备用"。
+     *   桥侧 HAL_SLEEP 也固定为 FALSE(HAL/include/config.h)，栈本身不进 LowPower_Sleep。
+     *   所以这两个值目前**不影响实际功耗**，真正决定何时休眠的是主控侧的
+     *   RUN_MODE_PROCESS_TIME（kb_common/lpm.h，默认 10s 无按键进入 STOP）。
+     *
+     * 之所以仍要下发（并在主控侧保留默认值）：上游 bhq 协议要求 0x11 是完整帧，
+     * 少字段会导致桥侧长度校验失败(o != len-1)整帧被丢弃，连名字/VID/PID 都不会生效。
+     *
+     * 默认值取上游示例同值（uart_protocol.md §3.2：sleep_1_s=10 / sleep_2_s=300）。
+     * 若 STM 侧没传（bhqDevConfigInfo_t 被 memset 成 0，见 stg_build_and_send_config），
+     * 桥看到的就是 0/0 —— 这里给出非零默认值，保证"没传"时也有一组合理语义，
+     * 日志里不会是一串 0，日后桥侧真正实现休眠时也有确定的兜底。 */
 #    ifndef STG_SLEEP_1_S
 #        define STG_SLEEP_1_S 10 /* 一级休眠(秒) */
 #    endif
