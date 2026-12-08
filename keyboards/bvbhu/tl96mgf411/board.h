@@ -17,11 +17,22 @@
 
 #include_next <board.h>
 
-/* F411 走的是通用板 GENERIC_STM32_F411XE，它的 board.h 是 Nucleo-F411RE 的，
- * 默认按 HSE = 8 MHz 计算时钟树。本板晶振不是 8 MHz，必须在这里改写：
- *   16 MHz（与 bvbhu 其他 F411 板一致，默认）
- *   25 MHz（若本板实际焊的是 25 MHz，注释掉 16000000、改用 25000000）
- * 填错会导致 SYSCLK/PLL 全错，USB 枚举不了（或根本起不来）。 */
+/* F411 走的是通用板 GENERIC_STM32_F411XE，其 board.h 来自 Nucleo-F411RE，
+ * 默认 HSE = 8 MHz。本板实测晶振丝印 8.000 MHz，与默认值一致。
+ *
+ * ⚠️ 关键：STM32_HSECLK 必须和硬件晶振一致。mcuconf.h 里
+ *     STM32_PLLM_VALUE = STM32_HSECLK / 1000000，这里填错会让 PLL 的 VCO
+ *     输入错，USB 时钟不再是 48 MHz → USB 枚举失败。表现为灯亮（RGB 在跑）
+ *     但 Vial / 系统完全检测不到设备。本板曾误填 16 MHz（实际 8 MHz），
+ *     USB 掉到 24 MHz，就是这个现象。
+ *
+ * 以后换板若晶振不同，改本行并重新编译：
+ *   8  MHz（本板，默认）  8000000
+ *   16 MHz               16000000
+ *   25 MHz               25000000
+ * mcuconf.h 的 PLLM/N/P/Q 公式会自动随 STM32_HSECLK 重算到 SYSCLK 96 MHz / USB 48 MHz。
+ */
 #undef STM32_HSECLK
-#define STM32_HSECLK 16000000
+#define STM32_HSECLK 8000000
+// #define STM32_HSECLK 16000000
 // #define STM32_HSECLK 25000000
